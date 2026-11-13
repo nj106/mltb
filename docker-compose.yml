@@ -2,20 +2,20 @@ services:
   mltb:
     image: anasty17/mltb:latest
     container_name: mltb
-    hostname: 8ce3498ec188
+    hostname: ${HOSTNAME}
     network_mode: bridge
     environment:
-      - TZ=Asia/Shanghai
-      - LANG=C.UTF-8
-      - LANGUAGE=C.UTF-8
-      - LC_ALL=C.UTF-8
+      - TZ=${TZ}
+      - LANG=${LANG}
+      - LANGUAGE=${LANGUAGE}
+      - LC_ALL=${LC_ALL}
     volumes:
-      - /tmp/zfsv3/nvme13/18951898987/data/Docker/mltb/mltb_app:/app
-      - /tmp/zfsv3/nvme13/18951898987/data/Docker/mltb/mltb_conf:/conf
-      - /tmp/zfsv3/nvme14/18951898987/data/mltb_downloads:/downloads
-      - /tmp/zfsv3/nvme14/18951898987/data/Instagram_downloads:/instagram
+      - ${MLTB_APP_PATH}:/app
+      - ${MLTB_CONF_PATH}:/conf
+      - ${MLTB_DOWNLOADS_PATH}:/downloads
+      - ${MLTB_INSTAGRAM_PATH}:/instagram
     restart: unless-stopped
-    command: ["bash", "-c", " P=http://10.10.10.250:7890; if [ ! -f /app/bot/__main__.py ]; then HTTPS_PROXY=$P git clone --depth 1 https://github.com/anasty17/mirror-leech-telegram-bot /tmp/src && cp -a /tmp/src/. /app/ && rm -rf /tmp/src; fi; [ -x /app/mltbenv/bin/python3 ] || (python3 -m venv /app/mltbenv && HTTPS_PROXY=$P /app/mltbenv/bin/pip install --no-cache-dir -r /app/requirements.txt); find /app /root -name lockfile -path \"*qBittorrent*\" -delete 2>/dev/null; cp /conf/cookies.txt /app/cookies.txt 2>/dev/null; cp /conf/config.py /app/config.py; cp /conf/rclone.conf /app/rclone.conf; cd /app && bash start.sh"]
+    command: ["bash", "-c", " P=${HTTP_PROXY}; if [ ! -f /app/bot/__main__.py ]; then HTTPS_PROXY=$P git clone --depth 1 https://github.com/anasty17/mirror-leech-telegram-bot /tmp/src && cp -a /tmp/src/. /app/ && rm -rf /tmp/src; fi; [ -x /app/mltbenv/bin/python3 ] || (python3 -m venv /app/mltbenv && HTTPS_PROXY=$P /app/mltbenv/bin/pip install --no-cache-dir -r /app/requirements.txt); find /app /root -name lockfile -path \"*qBittorrent*\" -delete 2>/dev/null; cp /conf/cookies.txt /app/cookies.txt 2>/dev/null; cp /conf/config.py /app/config.py; cp /conf/rclone.conf /app/rclone.conf; cd /app && bash start.sh"]
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f 'python3 -m bot' >/dev/null || exit 1"]
       interval: 60s
