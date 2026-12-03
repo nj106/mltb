@@ -1,6 +1,6 @@
 from logging import getLogger
 from os import path as ospath, listdir
-from re import search as re_search
+from re import search as re_search, sub as re_sub
 from secrets import token_urlsafe
 from yt_dlp import YoutubeDL, DownloadError
 
@@ -158,8 +158,56 @@ class YoutubeDLHelper:
                         if not self._ext:
                             self._ext = ext
             else:
-                outtmpl_ = "%(title,fulltitle,alt_title)s%(season_number& |)s%(season_number&S|)s%(season_number|)02d%(episode_number&E|)s%(episode_number|)02d%(height& |)s%(height|)s%(height&p|)s%(fps|)s%(fps&fps|)s%(tbr& |)s%(tbr|)d.%(ext)s"
+                outtmpl_ = "%(title,fulltitle,alt_title)s.%(ext)s"
                 realName = ydl.prepare_filename(result, outtmpl=outtmpl_)
+                # Hark patch: X/Twitter title is "uploader - text"; keep post text only
+                _up = result.get("uploader") or ""
+                if result.get("extractor_key") == "Twitter" and _up and ospath.basename(realName).startswith(f"{_up} - "):
+                    realName = ospath.join(ospath.dirname(realName), ospath.basename(realName)[len(_up) + 3:])
+                # With-text sync (2026-10-29): Twitter-only; clean text, use description if title unusable
+                if result.get("extractor_key") == "Twitter":
+                    _bn = ospath.basename(realName)
+                    _stem, _ext2 = ospath.splitext(_bn)
+                    _stem = re_sub(r'https?://\S+', '', _stem)
+                    _stem = re_sub(r'\s+', ' ', _stem).strip()
+                    _stem = _stem.replace('/', '_').replace('\\', '_')
+                    if _stem and not _stem.isdigit() and not _stem.startswith("Video by "):
+                        realName = ospath.join(ospath.dirname(realName), f"{_stem}{_ext2}")
+                    else:
+                        _desc = (result.get("description") or "").replace("\n", " ")
+                        _desc = re_sub(r'https?://\S+', '', _desc)
+                        _desc = re_sub(r'\s+', ' ', _desc).strip()
+                        if _up and _desc.startswith(f"{_up} - "):
+                            _desc = _desc[len(_up) + 3:]
+                        _desc = _desc.replace('/', '_').replace('\\', '_').strip()
+                        if _desc and not _desc.isdigit() and not _desc.startswith("Video by "):
+                            realName = ospath.join(ospath.dirname(realName), f"{_desc}{_ext2}")
+                        else:
+                            _up2b = result.get("uploader") or "unknown"
+                            _dateb = result.get("upload_date") or ""
+                            _tidb = result.get("id") or ""
+                            _fbb = f"{_up2b}_{_dateb}_{_tidb}" if _dateb else f"{_up2b}_{_tidb}"
+                            realName = ospath.join(ospath.dirname(realName), f"{_fbb}{_ext2}")
+                # Fallback: title unusable (empty / bare numeric id / generic
+                # "Video by X" style title e.g. Instagram reels) -> try the
+                # description text, else uploader + date + id (id is unique,
+                # so same-uploader posts no longer overwrite each other)
+                _base = ospath.splitext(ospath.basename(realName))[0]
+                _generic = bool(re_search(r"^(Video|Photo) by .+", _base or ""))
+                if not _base or _base.isdigit() or _generic:
+                    _desc2 = (result.get("description") or "").replace("\n", " ")
+                    _desc2 = re_sub(r'https?://\S+', '', _desc2)
+                    _desc2 = re_sub(r'\s+', ' ', _desc2).strip()
+                    _desc2 = _desc2.replace('/', '_').replace('\\', '_').strip()
+                    if _desc2 and not _desc2.isdigit() and not re_search(r"^(Video|Photo) by .+", _desc2):
+                        realName = ospath.join(ospath.dirname(realName), f"{_desc2}{ospath.splitext(realName)[1]}")
+                    else:
+                        _up2 = result.get("uploader") or "unknown"
+                        _date = result.get("upload_date") or ""
+                        _tid = result.get("id") or ""
+                        _fb = f"{_up2}_{_date}_{_tid}" if _date else f"{_up2}_{_tid}"
+                        realName = ospath.join(ospath.dirname(realName), f"{_fb}{ospath.splitext(realName)[1]}")
+                self._video_id = result.get("id") or ""
                 ext = ospath.splitext(realName)[-1]
                 self._listener.name = (
                     f"{self._listener.name}{ext}" if self._listener.name else realName
@@ -240,20 +288,29 @@ class YoutubeDLHelper:
             return
 
         base_name, ext = ospath.splitext(self._listener.name)
+        if not self.is_playlist and ospath.exists(f"{path}/{self._listener.name}"):
+            _vid = getattr(self, "_video_id", "") or ""
+            if _vid and not base_name.endswith(f"_{_vid}"):
+                self._listener.name = f"{base_name}_{_vid}{ext}"
+                base_name, ext = ospath.splitext(self._listener.name)
         trim_name = self._listener.name if self.is_playlist else base_name
         if len(trim_name.encode()) > 200:
+            def _trim_bytes(s, n=200):
+                while len(s.encode()) > n:
+                    s = s[:-1]
+                return s
             self._listener.name = (
-                self._listener.name[:200]
+                _trim_bytes(self._listener.name)
                 if self.is_playlist
-                else f"{base_name[:200]}{ext}"
+                else f"{_trim_bytes(base_name)}{ext}"
             )
             base_name = ospath.splitext(self._listener.name)[0]
 
         start_path = path if self.keep_thumb else f"{path}/yt-dlp-thumb"
         if self.is_playlist:
             self.opts["outtmpl"] = {
-                "default": f"{path}/{self._listener.name}/%(playlist_index)03d - %(title,fulltitle,alt_title)s%(season_number& |)s%(season_number&S|)s%(season_number|)02d%(episode_number&E|)s%(episode_number|)02d%(height& |)s%(height|)s%(height&p|)s%(fps|)s%(fps&fps|)s%(tbr& |)s%(tbr|)d.%(ext)s",
-                "thumbnail": f"{start_path}/%(playlist_index)03d - %(title,fulltitle,alt_title)s%(season_number& |)s%(season_number&S|)s%(season_number|)02d%(episode_number&E|)s%(episode_number|)02d%(height& |)s%(height|)s%(height&p|)s%(fps|)s%(fps&fps|)s%(tbr& |)s%(tbr|)d.%(ext)s",
+                "default": f"{path}/{self._listener.name}/%(playlist_index)03d - %(title,fulltitle,alt_title)s.%(ext)s",
+                "thumbnail": f"{start_path}/%(playlist_index)03d - %(title,fulltitle,alt_title)s.%(ext)s",
             }
         elif "download_ranges" in options:
             self.opts["outtmpl"] = {
