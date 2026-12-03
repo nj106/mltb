@@ -188,25 +188,40 @@ class YoutubeDLHelper:
                             _tidb = result.get("id") or ""
                             _fbb = f"{_up2b}_{_dateb}_{_tidb}" if _dateb else f"{_up2b}_{_tidb}"
                             realName = ospath.join(ospath.dirname(realName), f"{_fbb}{_ext2}")
-                # Fallback: title unusable (empty / bare numeric id / generic
-                # "Video by X" style title e.g. Instagram reels) -> try the
-                # description text, else uploader + date + id (id is unique,
-                # so same-uploader posts no longer overwrite each other)
-                _base = ospath.splitext(ospath.basename(realName))[0]
-                _generic = bool(re_search(r"^(Video|Photo) by .+", _base or ""))
-                if not _base or _base.isdigit() or _generic:
-                    _desc2 = (result.get("description") or "").replace("\n", " ")
-                    _desc2 = re_sub(r'https?://\S+', '', _desc2)
-                    _desc2 = re_sub(r'\s+', ' ', _desc2).strip()
-                    _desc2 = _desc2.replace('/', '_').replace('\\', '_').strip()
-                    if _desc2 and not _desc2.isdigit() and not re_search(r"^(Video|Photo) by .+", _desc2):
-                        realName = ospath.join(ospath.dirname(realName), f"{_desc2}{ospath.splitext(realName)[1]}")
-                    else:
-                        _up2 = result.get("uploader") or "unknown"
-                        _date = result.get("upload_date") or ""
-                        _tid = result.get("id") or ""
-                        _fb = f"{_up2}_{_date}_{_tid}" if _date else f"{_up2}_{_tid}"
-                        realName = ospath.join(ospath.dirname(realName), f"{_fb}{ospath.splitext(realName)[1]}")
+                # Naming rule (2026-12-04): title + description.
+                # Clean both; generic titles ("Video by X" / "Photo by X")
+                # keep only the author part. Combine with " - " when the
+                # description adds information; fall back to
+                # uploader + date + id when neither is usable.
+                def _clean_txt(_t):
+                    _t = (_t or "").replace("\n", " ")
+                    _t = re_sub(r'https?://\S+', '', _t)
+                    _t = re_sub(r'\s+', ' ', _t).strip()
+                    return _t.replace('/', '_').replace('\\', '_').strip()
+                _ext3 = ospath.splitext(realName)[1]
+                _title3 = _clean_txt(ospath.splitext(ospath.basename(realName))[0])
+                _gm = re_search(r"^(?:Video|Photo) by (.+)$", _title3)
+                if _gm:
+                    _title3 = _gm.group(1).strip()
+                if not _title3 or _title3.isdigit():
+                    _title3 = ""
+                _desc3 = _clean_txt((result.get("description") or "").split("\n")[0])[:120].strip()
+                if _desc3 and (_desc3.isdigit() or re_search(r"^(Video|Photo) by .+", _desc3)):
+                    _desc3 = ""
+                if _title3 and _desc3 and _desc3 not in _title3 and _title3 not in _desc3:
+                    _name3 = f"{_title3} - {_desc3}"
+                elif _title3 and _desc3:
+                    _name3 = _title3 if len(_title3) >= len(_desc3) else _desc3
+                elif _title3:
+                    _name3 = _title3
+                elif _desc3:
+                    _name3 = _desc3
+                else:
+                    _up2 = result.get("uploader") or "unknown"
+                    _date = result.get("upload_date") or ""
+                    _tid = result.get("id") or ""
+                    _name3 = f"{_up2}_{_date}_{_tid}" if _date else f"{_up2}_{_tid}"
+                realName = ospath.join(ospath.dirname(realName), f"{_name3}{_ext3}")
                 self._video_id = result.get("id") or ""
                 ext = ospath.splitext(realName)[-1]
                 self._listener.name = (
