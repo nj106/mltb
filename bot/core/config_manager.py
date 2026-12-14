@@ -23,9 +23,11 @@ class Config:
     DATABASE_NAME = "mltb"
     DEFAULT_UPLOAD = "rc"
     EQUAL_SPLITS = False
+    SPLIT_EXT_SUFFIX = False
     EXCLUDED_EXTENSIONS = ""
     INCLUDED_EXTENSIONS = ""
     FFMPEG_CMDS = {}
+    FFMPEG_CORES = 0
     FILELION_API = ""
     FILES_LINKS = False
     GALLERY_DL_OPTIONS = {}

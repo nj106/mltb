@@ -1,3 +1,5 @@
+from ast import literal_eval
+from os import cpu_count
 from httpx import AsyncClient
 from asyncio.subprocess import PIPE
 from functools import partial, wraps
@@ -23,6 +25,18 @@ from .help_messages import (
 COMMAND_USAGE = {}
 
 THREAD_POOL = ThreadPoolExecutor(max_workers=500)
+
+
+def get_ffmpeg_threads():
+    total = cpu_count() or 1
+    wanted = Config.FFMPEG_CORES
+    if wanted <= 0:
+        return max(1, total // 2)
+    return min(wanted, total)
+
+
+def get_ffmpeg_cores():
+    return ",".join(str(i) for i in reversed(range(get_ffmpeg_threads())))
 
 
 class SetInterval:
@@ -117,6 +131,7 @@ def arg_parser(items, arg_base):
         "-bt",
         "-ad",
         "-tb",
+        "-ses",
     }
 
     while i < total:
@@ -144,6 +159,7 @@ def arg_parser(items, arg_base):
                     "-bt",
                     "-ad",
                     "-tb",
+                    "-ses",
                 ]
             ):
                 arg_base[part] = True
@@ -174,7 +190,7 @@ def arg_parser(items, arg_base):
                             arg_base[part].add(value)
                         else:
                             try:
-                                arg_base[part].add(tuple(eval(value)))
+                                arg_base[part].add(tuple(literal_eval(value)))
                             except:
                                 pass
                     else:
