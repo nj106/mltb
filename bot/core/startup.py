@@ -1,8 +1,9 @@
 from aiofiles.os import path as aiopath, remove, makedirs
 from aiofiles import open as aiopen
 from aioshutil import rmtree
-from asyncio import create_subprocess_exec, create_subprocess_shell, sleep
+from asyncio import create_subprocess_exec, create_subprocess_shell, sleep, wait_for
 from importlib import import_module
+from time import monotonic
 
 from .. import (
     aria2_options,
@@ -54,14 +55,25 @@ async def update_aria2_options():
 
 async def update_nzb_options():
     LOGGER.info("Get SABnzbd options from server")
+    # Bounded retry: a broken SABnzbd (e.g. missing system package in the
+    # image) must not deadlock bot startup; NZB stays unavailable instead.
+    deadline = monotonic() + 45
     while True:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            LOGGER.warning(
+                "SABnzbd options unavailable after 45s, "
+                "continuing without NZB options"
+            )
+            return
         try:
-            no = (await sabnzbd_client.get_config())["config"]["misc"]
+            no = (await wait_for(sabnzbd_client.get_config(), min(5, remaining)))[
+                "config"
+            ]["misc"]
             nzb_options.update(no)
-        except:
+            return
+        except Exception:
             await sleep(0.5)
-            continue
-        break
 
 
 async def load_settings():
